@@ -22,6 +22,7 @@ const BATCH_RESPONSE_WORK_RESERVE: u32 = 64 * 1024 * 1024;
 #[derive(Clone)]
 struct JobState {
     tokens: Arc<Mutex<HashMap<String, CancellationToken>>>,
+    canceledBeforeStart: Arc<Mutex<HashMap<String, CancellationToken>>>,
     requestWork: Arc<Semaphore>,
     responseWork: Arc<Semaphore>,
 }
@@ -30,6 +31,7 @@ impl Default for JobState {
     fn default() -> Self {
         Self {
             tokens: Arc::new(Mutex::new(HashMap::new())),
+            canceledBeforeStart: Arc::new(Mutex::new(HashMap::new())),
             requestWork: Arc::new(Semaphore::new(MAX_CONCURRENT_REQUEST_WORK_BYTES as usize)),
             responseWork: Arc::new(Semaphore::new(MAX_CONCURRENT_RESPONSE_WORK_BYTES as usize)),
         }
@@ -38,6 +40,11 @@ impl Default for JobState {
 
 impl JobState {
     fn start(&self, jobId: &str) -> Result<CancellationToken, String> {
+        let cancelBeforeStart = self
+            .canceledBeforeStart
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .remove(jobId);
         let token = CancellationToken::new();
         let mut tokens = self
             .tokens
@@ -50,6 +57,9 @@ impl JobState {
             return Err("运行中的任务过多，请稍后重试".to_string());
         }
         tokens.insert(jobId.to_string(), token.clone());
+        if cancelBeforeStart.is_some() {
+            token.cancel();
+        }
         Ok(token)
     }
 
@@ -61,14 +71,24 @@ impl JobState {
     }
 
     fn cancel(&self, jobId: &str) -> bool {
-        self.tokens
+        let registered = self
+            .tokens
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner())
             .get(jobId)
             .is_some_and(|token| {
                 token.cancel();
                 true
-            })
+            });
+        if registered {
+            return true;
+        }
+        self.canceledBeforeStart
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .entry(jobId.to_string())
+            .or_default();
+        true
     }
 
     fn cancelAll(&self) {
@@ -82,6 +102,10 @@ impl JobState {
         for token in tokens {
             token.cancel();
         }
+        self.canceledBeforeStart
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .clear();
     }
 
     fn tryAcquireRequestWork(&self, bytes: usize) -> Result<Option<OwnedSemaphorePermit>, String> {
@@ -282,6 +306,14 @@ mod tests {
             assert!(token.is_cancelled());
         }
         assert!(state.start("job").is_ok());
+    }
+
+    #[test]
+    fn cancel_before_start_is_applied_when_job_registers() {
+        let state = JobState::default();
+        assert!(state.cancel("job"));
+        let token = state.start("job").unwrap();
+        assert!(token.is_cancelled());
     }
 
     #[test]

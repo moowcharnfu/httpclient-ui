@@ -49,6 +49,8 @@ let draftPersistWarned = false;
 let binaryReadVersion = 0;
 let closeConfirmed = false;
 
+const MAX_RESPONSE_PARSE_BYTES = 1024 * 1024;
+
 const paramsEditor = createKvEditor($('paramsEditor'), {
   keyPlaceholder: '参数名（支持 {{变量}}）',
   valuePlaceholder: '参数值（支持 {{变量}}）',
@@ -298,6 +300,10 @@ function renderPretty(res) {
   $('longInfo').textContent = '';
   if (!res || !res.ok) {
     if (res && !res.ok) box.append(h('div', { class: 'error-box' }, res.error || '请求失败'));
+    return;
+  }
+  if (res.sizeBytes > MAX_RESPONSE_PARSE_BYTES) {
+    $('longInfo').textContent = `响应超过 ${formatSize(MAX_RESPONSE_PARSE_BYTES)}，未解析 JSON；请使用原文查看`;
     return;
   }
   let value;
@@ -968,6 +974,9 @@ function bindEvents() {
     const file = e.target.files[0];
     e.target.value = '';
     if (!file) return;
+    binaryReadVersion += 1;
+    state.binary = null;
+    updateBodyUI();
     if (file.size > fileLimitBytes()) {
       toast(uploadLimitError(file.size), 'error');
       return;
