@@ -2,7 +2,7 @@
 
 mod core;
 
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 use std::sync::{Arc, Mutex};
 
 use core::{BatchRequest, BatchResponse, SendRequest, SendResponse};
@@ -18,11 +18,12 @@ const REQUEST_WORK_MULTIPLIER: u32 = 3;
 const MAX_CONCURRENT_RESPONSE_WORK_BYTES: u32 = 768 * 1024 * 1024;
 const SINGLE_RESPONSE_WORK_RESERVE: u32 = 96 * 1024 * 1024;
 const BATCH_RESPONSE_WORK_RESERVE: u32 = 64 * 1024 * 1024;
+const MAX_PENDING_CANCELS: usize = MAX_ACTIVE_JOBS;
 
 #[derive(Clone)]
 struct JobState {
     tokens: Arc<Mutex<HashMap<String, CancellationToken>>>,
-    canceledBeforeStart: Arc<Mutex<HashMap<String, CancellationToken>>>,
+    canceledBeforeStart: Arc<Mutex<VecDeque<(String, CancellationToken)>>>,
     requestWork: Arc<Semaphore>,
     responseWork: Arc<Semaphore>,
 }
@@ -31,7 +32,7 @@ impl Default for JobState {
     fn default() -> Self {
         Self {
             tokens: Arc::new(Mutex::new(HashMap::new())),
-            canceledBeforeStart: Arc::new(Mutex::new(HashMap::new())),
+            canceledBeforeStart: Arc::new(Mutex::new(VecDeque::new())),
             requestWork: Arc::new(Semaphore::new(MAX_CONCURRENT_REQUEST_WORK_BYTES as usize)),
             responseWork: Arc::new(Semaphore::new(MAX_CONCURRENT_RESPONSE_WORK_BYTES as usize)),
         }
@@ -40,11 +41,15 @@ impl Default for JobState {
 
 impl JobState {
     fn start(&self, jobId: &str) -> Result<CancellationToken, String> {
-        let cancelBeforeStart = self
+        let mut canceledBeforeStart = self
             .canceledBeforeStart
             .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner())
-            .remove(jobId);
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let cancelBeforeStart = canceledBeforeStart
+            .iter()
+            .position(|(pendingJobId, _)| pendingJobId == jobId)
+            .and_then(|index| canceledBeforeStart.remove(index))
+            .map(|(_, token)| token);
         let token = CancellationToken::new();
         let mut tokens = self
             .tokens
@@ -83,11 +88,19 @@ impl JobState {
         if registered {
             return true;
         }
-        self.canceledBeforeStart
+        let mut canceledBeforeStart = self
+            .canceledBeforeStart
             .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner())
-            .entry(jobId.to_string())
-            .or_default();
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        if !canceledBeforeStart
+            .iter()
+            .any(|(pendingJobId, _)| pendingJobId == jobId)
+        {
+            canceledBeforeStart.push_back((jobId.to_string(), CancellationToken::new()));
+            while canceledBeforeStart.len() > MAX_PENDING_CANCELS {
+                canceledBeforeStart.pop_front();
+            }
+        }
         true
     }
 
@@ -314,6 +327,22 @@ mod tests {
         assert!(state.cancel("job"));
         let token = state.start("job").unwrap();
         assert!(token.is_cancelled());
+    }
+
+    #[test]
+    fn pending_cancel_intents_stay_bounded() {
+        let state = JobState::default();
+        for index in 0..=MAX_PENDING_CANCELS {
+            assert!(state.cancel(&index.to_string()));
+        }
+        let pending = state.canceledBeforeStart.lock().unwrap();
+        assert_eq!(pending.len(), MAX_PENDING_CANCELS);
+        assert_eq!(pending.front().unwrap().0, "1");
+        drop(pending);
+        let overflowToken = state.start("0").unwrap();
+        assert!(!overflowToken.is_cancelled());
+        let pendingToken = state.start("1").unwrap();
+        assert!(pendingToken.is_cancelled());
     }
 
     #[test]
