@@ -116,7 +116,7 @@ curl 默认不跟随重定向，因此未写 `-L/--location` 时导入结果为�
 
 ### 图片不显示
 
-确认响应 Content-Type 是受支持图片类型，并且响应未被截断。Blob 图片受 CSP 的 `img-src data: blob:` 约束。
+确认响应的 Content-Type 以 `image/` 开头、响应体不超过 1MB，且响应未被截断。当前图片使用 data URL 预览；超过 1MB 的响应不进入可视化解析，可切换到“原文”查看。
 
 ### 差异对比没有可用记录
 

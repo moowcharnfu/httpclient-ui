@@ -57,7 +57,7 @@ HTTP Client 是一个独立桌面 HTTP 请求测试工具。应用使用 Tauri 2
 
 macOS 的 `10.15` 是编译/打包部署目标，不等同于已经完成所有系统版本的实机验证。Windows/macOS 的安装包应在各自原生系统或 CI 上构建。
 
-本轮已实际生成并验证 Linux amd64 deb；AppImage 因外部打包工具下载超时未生成，rpm 因本机缺少 `rpmbuild` 未构建。详细产物、哈希和未验证项见 [测试与验收](docs/TESTING.md)。
+2026-11-24 的 Linux 验证曾生成并检查 amd64 deb；当时 AppImage 因外部打包工具下载超时未生成，rpm 因缺少 `rpmbuild` 未构建。这是历史验证记录，不代表当前版本或其他平台已通过安装验收。详细产物、哈希和未验证项见 [测试与验收](docs/TESTING.md)。
 
 ## 开发
 

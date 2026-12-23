@@ -2,7 +2,7 @@
 
 ## 1. 验证范围与结论
 
-验证日期：2026-11-24。
+以下为 2026-11-24 的历史 Linux 验证记录，不代表当前源码已在所有目标平台重新验证。
 
 本机环境：
 
@@ -12,7 +12,7 @@
 - 本地测试夹具只监听 `127.0.0.1:18765`，用于模拟目标 API，不属于应用；
 - Node.js 用于前端逻辑验证，不参与应用运行或前端构建。
 
-本轮覆盖了 Rust 自动化测试、前端逻辑测试、真实 WebView 主流程、单实例、无应用监听端口、退出与重启持久化，cURL 自动转换，以及 Linux 安装包构建。Windows、macOS、Linux rpm、代码签名和公证需要在对应目标环境或 CI 中继续验证，不能凭配置视为已通过。
+当次验证覆盖了 Rust 自动化测试、前端逻辑测试、真实 WebView 主流程、单实例、无应用监听端口、退出与重启持久化，cURL 自动转换，以及 Linux 安装包构建。Windows、macOS、Linux rpm、代码签名和公证需要在对应目标环境或 CI 中继续验证，不能凭配置视为已通过。
 
 ## 2. 自动化测试
 
@@ -30,7 +30,7 @@ cargo clippy --all-targets -- -D warnings
 结果：
 
 - `cargo fmt --check`：通过；
-- `cargo test --release`：31 passed，0 failed；
+- `cargo test`：当次记录 31 passed，0 failed；当前源码的测试数量应以重新运行的结果为准。当次是否另行运行 release 模式未验证；
 - `cargo clippy --all-targets -- -D warnings`：通过。
 
 核心覆盖：
@@ -360,11 +360,11 @@ npx --yes @tauri-apps/cli@2 build --bundles appimage
 
 本机没有 `rpmbuild`，未构建 rpm。配置和构建命令见 `BUILD.md`，需要在 Fedora/RHEL 系或安装 rpmbuild 的环境验证。
 
-## 6. 当前未验证项
+## 6. 当次未验证项
 
 最终交付明确区分以下状态：
 
-### 已在本机 Linux 执行
+### 2026-11-24 已在 Linux 执行
 
 - Rust 格式、31 项单元测试和 Clippy；
 - 前端逻辑与语法检查；

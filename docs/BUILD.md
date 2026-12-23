@@ -109,14 +109,7 @@ deb/rpm 配置中声明了 WebKitGTK 4.1 和 GTK 3 运行依赖。AppImage 仍�
 
 ### 3.5 安装
 
-```bash
-sudo apt install './HTTP Test_0.1.0_amd64.deb'
-sudo dnf install ./http-test-0.1.0.x86_64.rpm
-chmod +x ./http-test_0.1.0_amd64.AppImage
-./http-test_0.1.0_amd64.AppImage
-```
-
-实际文件名可能随版本、架构和 Tauri CLI 命名规则变化，请使用 `ls` 查看产物。
+先在 `server/target/release/bundle/` 的对应目录查看实际产物文件名，再按平台安装 deb、rpm，或为 AppImage 增加执行权限后运行。产物名称随版本、架构和 Tauri CLI 命名规则变化；历史 deb 文件名见 [测试与验收](TESTING.md)。
 
 ## 4. Windows
 
@@ -179,7 +172,7 @@ xcode-select --install
 - Intel：macOS 10.15 Catalina。
 - Apple Silicon：macOS 11.0 Big Sur。
 
-`server/.cargo/config.toml` 和 `tauri.conf.json` 都设置了对应部署目标。实际兼容性还取决于 Tauri、Rust 依赖、WebKit 和系统框架，发布前仍需在目标最低系统或接近最低系统的环境验证。
+`server/tauri.conf.json` 声明 macOS 最低系统版本为 10.15。构建时通过 `MACOSX_DEPLOYMENT_TARGET` 分别指定 Intel 的 10.15 和 Apple Silicon 的 11.0；本地命令见下文，CI 设置见 `.github/workflows/main.yml`。实际兼容性还取决于 Tauri、Rust 依赖、WebKit 和系统框架，发布前仍需在目标最低系统或接近最低系统的环境验证。
 
 ### 5.3 Intel 构建
 
@@ -243,7 +236,7 @@ server/target/release/<target>/bundle/dmg/
 | CSP | `server/tauri.conf.json` |
 | 权限白名单 | `server/capabilities/default.json` |
 | 安装包目标 | `server/tauri.conf.json` |
-| macOS 最低系统 | `server/tauri.conf.json`、`server/.cargo/config.toml` |
+| macOS 最低系统 | `server/tauri.conf.json`、构建时的 `MACOSX_DEPLOYMENT_TARGET`（CI 设置见 `.github/workflows/main.yml`） |
 | Linux 运行依赖 | `server/tauri.conf.json` |
 | Rust 依赖与 release 配置 | `server/Cargo.toml` |
 | 文件默认上限 | `web/js/main.js`、`web/js/kvEditor.js` |
@@ -254,5 +247,5 @@ server/target/release/<target>/bundle/dmg/
 - **AppImage 打包下载失败**：检查网络和代理，必要时单独重试 AppImage 打包。
 - **linuxdeploy 提示缺少 libfuse.so.2**：安装提供 FUSE 2 兼容库的系统包；仅安装 FUSE 3 不一定能运行旧的 AppImage 工具。
 - **Windows 找不到 linker**：安装 MSVC C++ 生成工具并使用 MSVC Rust 工具链。
-- **macOS deployment target 警告**：检查环境变量、`.cargo/config.toml` 和依赖的最低系统要求。
+- **macOS deployment target 警告**：检查构建时的 `MACOSX_DEPLOYMENT_TARGET`、`server/tauri.conf.json` 和依赖的最低系统要求。
 - **签名后仍被拦截**：检查时间戳、证书链、发布者信誉和文件是否在签名后又被修改。
